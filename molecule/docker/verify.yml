@@ -1,0 +1,136 @@
+---
+# Ansible verifier for the docker scenario. Same acceptance as the default
+# scenario minus the openrc branch (containers are Ubuntu with real systemd
+# via the safe cgroup-v2 recipe, so systemd asserts stay). The GOLD
+# seal-status check works in containers: vault is a static userspace binary
+# and the server + HTTP API are pure userspace.
+# NOTE: verify is a separate play — role defaults are NOT loaded here, so every
+# role variable is resolved from inventory host vars with a fallback default.
+- name: Verify sa-hashicorp-vault (docker)
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    vault_version: "{{ hostvars[inventory_hostname].vault_version | default('2.2.3') }}"
+    vault_path: "{{ hostvars[inventory_hostname].vault_path | default('/opt/vault_2.2.3') }}"
+    vault_user: "{{ hostvars[inventory_hostname].vault_user | default('vault') }}"
+    vault_http_port: "{{ hostvars[inventory_hostname].vault_http_port | default(8200) }}"
+    vault_listen_address: "{{ hostvars[inventory_hostname].vault_listen_address | default('127.0.0.1:8200') }}"
+    vault_max_lease_ttl: "{{ hostvars[inventory_hostname].vault_max_lease_ttl | default('180000h') }}"
+  tasks:
+    - name: Include molecule role overrides
+      ansible.builtin.include_vars: "vars/playbook_vars.yml"
+
+    - name: Verify | Assert vault binary is present at the configured path
+      ansible.builtin.stat:
+        path: "{{ vault_path }}/vault"
+      register: vault_binary
+
+    - name: Verify | Assert binary exists and is executable
+      ansible.builtin.assert:
+        that:
+          - vault_binary.stat.exists
+          - vault_binary.stat.executable
+        fail_msg: "{{ vault_path }}/vault not found or not executable"
+        success_msg: "vault binary present at {{ vault_binary.stat.path }}"
+
+    - name: Verify | Assert /usr/local/bin/vault symlink exists
+      ansible.builtin.stat:
+        path: /usr/local/bin/vault
+      register: vault_symlink
+
+    - name: Verify | Assert symlink points at the versioned binary
+      ansible.builtin.assert:
+        that:
+          - vault_symlink.stat.exists
+          - vault_symlink.stat.islnk
+        fail_msg: "/usr/local/bin/vault is not a symlink"
+        success_msg: "/usr/local/bin/vault symlink present"
+
+    - name: Verify | Assert dedicated service user exists
+      ansible.builtin.command: "id {{ vault_user }}"
+      changed_when: false
+      register: vault_user_check
+      # noqa: command-instead-of-module
+
+    - name: Verify | Evaluate user check
+      ansible.builtin.assert:
+        that:
+          - vault_user_check.rc == 0
+        fail_msg: "user {{ vault_user }} does not exist"
+        success_msg: "dedicated user present ({{ vault_user_check.stdout }})"
+
+    - name: Verify | GOLD | Execute the installed vault binary
+      ansible.builtin.command: "{{ vault_path }}/vault version"
+      changed_when: false
+      register: vault_version_out
+
+    - name: Verify | GOLD | Assert installed version matches the pin {{ vault_version }}
+      ansible.builtin.assert:
+        that:
+          - "'Vault v' ~ vault_version in vault_version_out.stdout"
+          - vault_version_out.stdout_lines | length > 0
+        fail_msg: "installed vault is not {{ vault_version }}: {{ vault_version_out.stdout_lines | default(['no output']) | first }}"
+        success_msg: "vault version reports installed {{ vault_version_out.stdout_lines | first }} (matches pinned {{ vault_version }})"
+
+    - name: Verify | Assert service is active (systemd)
+      ansible.builtin.command: systemctl is-active vault-server
+      changed_when: false
+      register: vault_active
+      # noqa: command-instead-of-module
+
+    - name: Verify | Assert service is enabled (systemd)
+      ansible.builtin.command: systemctl is-enabled vault-server
+      changed_when: false
+      register: vault_enabled
+      # noqa: command-instead-of-module
+
+    - name: Verify | Assert vault running and enabled (systemd)
+      ansible.builtin.assert:
+        that:
+          - vault_active.stdout | trim == 'active'
+          - vault_enabled.stdout | trim == 'enabled'
+        fail_msg: "vault-server is not running/enabled ({{ vault_active.stdout | trim }}/{{ vault_enabled.stdout | trim }})"
+        success_msg: "vault-server systemd service is running and enabled"
+
+    - name: Verify | Read the rendered server config
+      ansible.builtin.slurp:
+        src: "{{ vault_path }}/vault-config.hcl"
+      register: vault_config_raw
+
+    - name: Verify | Assert templated properties observable in the rendered config
+      vars:
+        vault_config_txt: "{{ vault_config_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - ('max_lease_ttl = "' ~ vault_max_lease_ttl ~ '"') in vault_config_txt
+          - "'storage \"file\"' in vault_config_txt"
+          - ('path = "' ~ vault_path ~ '/storage"') in vault_config_txt
+          - ('address     = "' ~ vault_listen_address ~ '"') in vault_config_txt
+          - "'tls_disable = true' in vault_config_txt"
+        fail_msg: "rendered config does not reflect templated vars: {{ vault_config_txt }}"
+        success_msg: "templated config observable: max_lease_ttl={{ vault_max_lease_ttl }} storage={{ vault_path }}/storage listener={{ vault_listen_address }}"
+
+    - name: Verify | GOLD | Wait for the HTTP API port (bounded readiness)
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ vault_http_port }}"
+        timeout: 120
+
+    - name: Verify | GOLD | Query the running server's seal-status
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vault_http_port }}/v1/sys/seal-status"
+        return_content: false
+      register: vault_seal_status
+      until: vault_seal_status.status == 200
+      retries: 5
+      delay: 2
+
+    - name: Verify | GOLD | Assert server serves and self-reports the pinned version
+      ansible.builtin.assert:
+        that:
+          - vault_seal_status.json.initialized == false
+          - vault_seal_status.json.sealed == true
+          - vault_seal_status.json.version == vault_version
+        fail_msg: "seal-status unexpected: {{ vault_seal_status.json }}"
+        success_msg: "vault server serving on 127.0.0.1:{{ vault_http_port }} — self-reports version {{ vault_seal_status.json.version }} (matches pin {{ vault_version }})"

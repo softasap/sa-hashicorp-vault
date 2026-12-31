@@ -1,2 +1,22 @@
 ---
 # handlers file for sa-hashicorp-vault
+
+- name: Restart vault
+  # unit/template changes need daemon-reload before restart
+  ansible.builtin.systemd:
+    name: vault-server
+    state: restarted
+    daemon_reload: true
+    enabled: true
+  become: true
+  when: ansible_service_mgr == 'systemd'
+  listen: Restart vault
+
+- name: Restart vault (openrc)
+  ansible.builtin.service:
+    name: vault-server
+    state: restarted
+    enabled: true
+  become: true
+  when: ansible_service_mgr != 'systemd'
+  listen: Restart vault

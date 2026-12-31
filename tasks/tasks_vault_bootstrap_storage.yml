@@ -1,34 +1,39 @@
 ---
-  - name: Vault | Stop Service
-    service: name="vault-server" state="stopped"
-    become: yes
-    tags:
-      - vault
+- name: Vault | stop service
+  ansible.builtin.service:
+    name: vault-server
+    state: stopped
+  become: true
+  tags:
+    - vault
 
-  - name: Vault | Pump file to target server
-    copy:
-      src: "{{ vault_bootstrap_storage_file }}"
-      dest: "{{ vault_path }}/vault-storage.tar.gz"
-      owner: "root"
-      group: "root"
-    become: yes
-    tags:
-      - vault
+- name: Vault | pump storage archive to target
+  ansible.builtin.copy:
+    src: "{{ vault_bootstrap_storage_file }}"
+    dest: "{{ vault_path }}/vault-storage.tar.gz"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  tags:
+    - vault
 
-  - name: Vault | Unarchieve file storage
-    unarchive:
-      src: "{{ vault_path }}/vault-storage.tar.gz"
-      dest: "{{ vault_path }}"
-      remote_src: "yes"
-      owner: "root"
-      group: "root"
-      creates: "{{ vault_path }}/storage"
-    become: yes
-    tags:
-      - vault
+- name: Vault | unpack file storage
+  ansible.builtin.unarchive:
+    src: "{{ vault_path }}/vault-storage.tar.gz"
+    dest: "{{ vault_path }}"
+    remote_src: true
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    creates: "{{ vault_path }}/storage"
+  become: true
+  tags:
+    - vault
 
-  - name: Vault | Start Service
-    service: name="vault-server" state="started"
-    become: yes
-    tags:
-      - vault
+- name: Vault | start service
+  ansible.builtin.service:
+    name: vault-server
+    state: started
+  become: true
+  tags:
+    - vault

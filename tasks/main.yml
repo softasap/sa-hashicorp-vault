@@ -1,15 +1,29 @@
 ---
 # tasks file for sa-hashicorp-vault
 
-  - include_tasks: use/__detect_init_system.yml
+- name: Vault | install unzip (unpacks the distribution zip)
+  ansible.builtin.package:
+    name: unzip
+    state: present
+  become: true
+  tags:
+    - vault
 
-  - include_tasks: tasks_nginx.yml
-    when: option_install_nginx
+- name: Vault | apply distribution, config and service tasks
+  ansible.builtin.include_tasks: tasks_vault.yml
+  tags:
+    - vault
 
-  - include_tasks: tasks_vault.yml
+- name: Vault | apply console helper tools
+  ansible.builtin.include_tasks: vault_console_tools.yml
+  when: option_install_console_tools | bool
+  tags:
+    - vault
 
-  - include_tasks: vault_console_tools.yml
-    when: option_install_console_tools
-
-  - include_tasks: tasks_vault_bootstrap_storage.yml
-    when: option_bootstrap_storage and vault_bootstrap_file_storage is defined
+- name: Vault | apply file-storage bootstrap
+  ansible.builtin.include_tasks: tasks_vault_bootstrap_storage.yml
+  when:
+    - option_bootstrap_storage | bool
+    - vault_bootstrap_storage_file is defined
+  tags:
+    - vault

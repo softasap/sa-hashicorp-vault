@@ -1,13 +1,12 @@
 ui = true
 
-backend "file" {
-  path = "{{vault_path}}/storage"
+storage "file" {
+  path = "{{ vault_path }}/storage"
 }
 
 listener "tcp" {
-  address = "127.0.0.1:8200"
-  tls_disable = 1
+  address     = "{{ vault_listen_address }}"
+  tls_disable = true
 }
 
-
-max_lease_ttl = "{{vault_max_lease_ttl}}"
+max_lease_ttl = "{{ vault_max_lease_ttl }}"
