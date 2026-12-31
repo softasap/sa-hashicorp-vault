@@ -36,6 +36,11 @@ vault_dist_checksum: "sha256:20510e55f84c231b78d216539fa0fc8e0116ce1e67ddd6b0f6d
 vault_listen_address: "127.0.0.1:8200"
 vault_http_port: 8200
 vault_max_lease_ttl: "180000h"
+# vault refuses to boot when default_lease_ttl (its builtin 768h when the
+# config leaves it unset) exceeds max_lease_ttl, so the config pins both.
+# Clamped to vault's 768h builtin to keep legacy behavior when the max is
+# huge; hour-string values ("<N>h") as everywhere in this role's interface.
+vault_default_lease_ttl: "{{ [vault_max_lease_ttl | regex_replace('[^0-9]', '') | int, 768] | min }}h"
 
 # Dedicated service user (matches the sa-hashicorp-consul pattern).
 vault_user: vault
