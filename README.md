@@ -442,6 +442,14 @@ default off.
 1.1.0 Fixed tests for Xenial 16.04
 
 
+## Migration notes
+
+### From 2.2.0
+
+If you migrate from 2.2.0, grep your playbooks for the variables below — setting any of them now has no effect.
+
+- `option_install_nginx`, `option_self_signed_cert`, `option_predefined_dhparam` — removed. The Debian-only nginx TLS proxy in front of Vault was dropped; terminate TLS with the dedicated `sa-nginx` role instead.
+
 Copyright and license
 ---------------------
 
