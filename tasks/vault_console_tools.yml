@@ -1,20 +1,17 @@
 ---
-  - name: Vault Tools | Dependencies
-    apt: pkg="{{ item }}" state="present"
-    retries: 3
-    register: result
-    until: not result.failed
-    with_items:
-      - git
-    tags:
-      - vault
+- name: Vault Tools | install git
+  ansible.builtin.package:
+    name: git
+    state: present
+  become: true
+  tags:
+    - vault
 
-  - name: Vault Tools | Install https://github.com/Voronenko/hashi_vault_utils
-    git:
-      repo: https://github.com/Voronenko/hashi_vault_utils.git
-      dest: "{{ vault_console_tools_path }}"
-      update: yes
-      accept_hostkey: yes
-      version: master
-    tags:
-      - vault
+- name: Vault Tools | install hashi_vault_utils helper scripts
+  ansible.builtin.git:
+    repo: https://github.com/Voronenko/hashi_vault_utils.git
+    dest: "{{ vault_console_tools_path }}"
+    update: true
+    version: master
+  tags:
+    - vault

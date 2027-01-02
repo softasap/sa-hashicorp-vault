@@ -1,0 +1,31 @@
+---
+- name: Converge
+  hosts: all
+
+  # NOTE: no play-level become — include_role inherits play become and the
+  # role would silently run as root; the role escalates per task.
+  pre_tasks:
+    - name: Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Refresh apt package lists
+      # geerlingguy images ship with empty apt lists — refresh before the
+      # role runs. cache_valid_time keeps idempotence green.
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 86400
+      become: true
+      retries: 5
+      delay: 30
+      register: apt_refresh
+      until: apt_refresh is not failed
+      when: ansible_pkg_mgr == 'apt'
+
+    - name: Include molecule role overrides
+      ansible.builtin.include_vars: "vars/playbook_vars.yml"
+
+  tasks:
+    - name: Apply role under test
+      ansible.builtin.include_role:
+        name: "{{ role_under_test }}"

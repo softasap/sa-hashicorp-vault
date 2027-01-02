@@ -1,25 +1,57 @@
 ---
 # defaults file for sa-hashicorp-vault
 
-role_dir: "{{role_path}}"
+role_dir: "{{ role_path }}"
 
-option_install_console_tools: true
-option_install_nginx: true
-option_self_signed_cert: false
-option_predefined_dhparam: true
-option_bootstrap_storage: false # If you have file storage from previous install
-# vault_bootstrap_storage_file = "vault.tar.gz"
+# --- Version pin (AGENTS.md §2i version policy) -----------------------------
+# Legacy default was vault_version: 1.1.3 (November 2018). Bumped to the
+# current upstream stable 2.2.3 — Vault moved off the 1.x line onto 2.x
+# (checked live against releases.hashicorp.com index.json AND the GitHub
+# releases API on 2026-12-29: v2.2.3, published 2026-12-21, is the newest
+# non-prerelease). The zip download is checksum-verified against upstream's
+# published vault_2.2.3_SHA256SUMS (same releases.hashicorp.com source,
+# integrity added — not a redesign).
+# Asset name is UNCHANGED from legacy: vault_<version>_linux_amd64.zip.
+# NOTE: vault_dist_checksum is version-specific — when bumping vault_version,
+# take the matching linux_amd64 line from
+# https://releases.hashicorp.com/vault/<version>/vault_<version>_SHA256SUMS
+# and update vault_dist_checksum with it. molecule verify asserts the
+# actually-installed version, so a stale pair fails loudly.
+vault_version: "2.2.3"
+# legacy interface var kept: os part of the artifact name (amd64 targets only)
+vault_platform: linux
+# legacy interface var kept: versioned install dir, with /opt/vault symlinked to it
+vault_path: "/opt/vault_{{ vault_version }}"
 
-vault_version: 1.1.3
-vault_path: "/opt/vault_{{vault_version}}"
+vault_dist_url: "https://releases.hashicorp.com/vault/{{ vault_version }}/vault_{{ vault_version }}_{{ vault_platform }}_amd64.zip"
+# sha256 of vault_2.2.3_linux_amd64.zip from upstream vault_2.2.3_SHA256SUMS
+vault_dist_checksum: "sha256:20510e55f84c231b78d216539fa0fc8e0116ce1e67ddd6b0f6d57eb730fc3216"
+
+# --- Server (single-node, molecule/honest-single-VM friendly) ---------------
+# Vault serves its HTTP API directly on localhost with TLS disabled — the
+# standard single-node dev/CI shape. The legacy role's nginx TLS proxy (and
+# its self-signed-cert / dhparam machinery) is intentionally dropped: it was
+# Debian-only, duplicated sa-nginx + sa-dehydrated, and broke the EL/Alpine
+# matrix. Terminate TLS with the dedicated sa-nginx role if required.
+vault_listen_address: "127.0.0.1:8200"
+vault_http_port: 8200
 vault_max_lease_ttl: "180000h"
+# vault refuses to boot when default_lease_ttl (its builtin 768h when the
+# config leaves it unset) exceeds max_lease_ttl, so the config pins both.
+# Clamped to vault's 768h builtin to keep legacy behavior when the max is
+# huge; hour-string values ("<N>h") as everywhere in this role's interface.
+vault_default_lease_ttl: "{{ [vault_max_lease_ttl | regex_replace('[^0-9]', '') | int, 768] | min }}h"
 
-vault_console_tools_path: "/home/{{ansible_user_id}}/vault"
+# Dedicated service user (matches the sa-hashicorp-consul pattern).
+vault_user: vault
+vault_group: "{{ vault_user }}"
 
-vault_ssl_certificate_path: /etc/nginx
-vault_ssl_certificate: "vault.crt"
-vault_ssl_certificate_key: "vault.key"
-ssl_dhparam_size: 2048
+# --- Optional legacy features (default off; see README) ---------------------
+# Console helper scripts: git-clones the external hashi_vault_utils repo.
+# Non-essential and network-dependent, so it defaults off.
+option_install_console_tools: false
+vault_console_tools_path: "/home/{{ ansible_user_id }}/vault"
 
-vault_domain: vault.vagrant.dev
-
+# Restore a file-storage backup onto a fresh install.
+option_bootstrap_storage: false
+# vault_bootstrap_storage_file: "vault.tar.gz"

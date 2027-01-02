@@ -1,0 +1,42 @@
+# respect historical role name with dash
+role_name_check: 1
+dependency:
+  name: galaxy
+driver:
+  name: docker
+platforms:
+  - name: ubuntu2404
+    image: "geerlingguy/docker-ubuntu2404-ansible:latest"
+    # Safe systemd-in-container recipe (cgroup v2) — see AGENTS.md, "Docker
+    # scenario: host isolation (root cause of host reboots)". NEVER bind
+    # /sys/fs/cgroup from the host and NEVER use cgroupns_mode: host: the
+    # bind exposes the host's live cgroup tree writable and containerized
+    # systemd can then kill host services (observed: host reboots). The
+    # wrapper mounts a FRESH cgroup2 inside the private cgroup namespace,
+    # rooted at this container's own scope — writes stay confined there.
+    command: ${MOLECULE_DOCKER_COMMAND:-/bin/sh -c 'mount -t cgroup2 cgroup /sys/fs/cgroup && exec /sbin/init'}
+    command_handling: correct
+    cgroupns_mode: private
+    privileged: true
+    pre_build_image: true
+  - name: ubuntu2604
+    image: "geerlingguy/docker-ubuntu2604-ansible:latest"
+    # Safe systemd-in-container recipe — see ubuntu2404 comment above.
+    command: ${MOLECULE_DOCKER_COMMAND:-/bin/sh -c 'mount -t cgroup2 cgroup /sys/fs/cgroup && exec /sbin/init'}
+    command_handling: correct
+    cgroupns_mode: private
+    privileged: true
+    pre_build_image: true
+provisioner:
+  name: ansible
+  log: true
+  inventory:
+    host_vars:
+      ubuntu2404:
+        role_under_test: ${MOLECULE_TEST_ROLE:-sa-hashicorp-vault}
+      ubuntu2604:
+        role_under_test: ${MOLECULE_TEST_ROLE:-sa-hashicorp-vault}
+verifier:
+  name: ansible
+scenario:
+  name: docker

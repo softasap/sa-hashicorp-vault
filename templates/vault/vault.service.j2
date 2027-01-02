@@ -1,11 +1,16 @@
 [Unit]
-Description=Vault server
-After=network.target
+Description=HashiCorp Vault server
+Documentation=https://developer.hashicorp.com/vault/docs
+Wants=network-online.target
+After=network-online.target
 
 [Service]
-ExecStart={{vault_path}}/vault-server {{vault_path}}/vault-config.hcl
-StandardOutput=journal
+User={{ vault_user }}
+Group={{ vault_group }}
+ExecStart={{ vault_path }}/vault server -config={{ vault_path }}/vault-config.hcl
+Restart=on-failure
+LimitNOFILE=65536
+LimitMEMLOCK=infinity
 
 [Install]
 WantedBy=multi-user.target
-

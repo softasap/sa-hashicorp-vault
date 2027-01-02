@@ -1,0 +1,4 @@
+---
+# Molecule-only role overrides (docker scenario). Same rationale as the
+# default scenario: non-default max_lease_ttl proves the templating path.
+vault_max_lease_ttl: "24h"

@@ -1,0 +1,6 @@
+---
+# Molecule-only role overrides. The max_lease_ttl override is deliberately
+# non-default: verify asserts it lands in the rendered server config, proving
+# the templating + var-precedence path end to end. Role defaults (listener
+# address, storage layout) are asserted alongside as the defaults path.
+vault_max_lease_ttl: "24h"

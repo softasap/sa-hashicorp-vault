@@ -1,7 +1,7 @@
 sa-hashicorp-vault
 ==================
 
-[![Build Status](https://travis-ci.org/softasap/sa-hashicorp-vault.svg?branch=master)](https://travis-ci.org/softasap/sa-hashicorp-vault)
+[![CI](https://github.com/softasap/sa-hashicorp-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/softasap/sa-hashicorp-vault/actions/workflows/ci.yml)
 
 # Background
 
@@ -14,6 +14,30 @@ Vault by HashiCorp is one of the tools that might provide acceptable level of se
 
 
 see box-example for deployment demo , take a look https://github.com/softasap/sa-hashicorp-vault if you are looking for smth visual.
+
+
+
+## Migration notes (2026-12)
+
+This role was migrated to the current sa-* boilerplate (molecule libvirt +
+docker, Poetry, GH Actions CI). Functional changes:
+
+- **Vault version bumped 1.1.3 → 2.2.3** — Vault moved off the 1.x line;
+  2.2.3 is the current upstream stable (checked 2026-12-29). The binary is
+  downloaded from `releases.hashicorp.com` and checksum-verified against the
+  published `SHA256SUMS`. Asset name is unchanged: `vault_<ver>_linux_amd64.zip`.
+- **Dedicated `vault` service user** runs the server; systemd (Debian/Ubuntu/
+  EL) and openrc (Alpine) units are provided, registered as `vault-server`.
+- **nginx TLS proxy removed.** The legacy role also installed and configured an
+  nginx proxy (plus self-signed cert / dhparam generation) in front of Vault;
+  that was Debian-only, duplicated `sa-nginx`/`sa-dehydrated`, and is dropped.
+  Vault now serves its HTTP API directly (TLS-off, `127.0.0.1:8200`) by
+  default — the standard single-node setup. The "Securing vault http api"
+  section below still applies if you front Vault with the `sa-nginx` role.
+- **`option_install_console_tools` defaults to `false`** (was `true`): the
+  `hashi_vault_utils` helper scripts are non-essential and fetched from an
+  external GitHub repo. Set it to `true` to restore the old behavior.
+- **`option_bootstrap_storage`** (restore a file-storage backup) is unchanged.
 
 
 
@@ -411,8 +435,20 @@ This covers only very basic aspects to start using vault in your organization, b
 
 # Change notes
 
+Migration (next release): current sa-* boilerplate; Vault 1.1.3 → 2.2.3;
+nginx TLS proxy removed; dedicated `vault` service user; console tools
+default off.
+
 1.1.0 Fixed tests for Xenial 16.04
 
+
+## Migration notes
+
+### From 2.2.0
+
+If you migrate from 2.2.0, grep your playbooks for the variables below — setting any of them now has no effect.
+
+- `option_install_nginx`, `option_self_signed_cert`, `option_predefined_dhparam` — removed. The Debian-only nginx TLS proxy in front of Vault was dropped; terminate TLS with the dedicated `sa-nginx` role instead.
 
 Copyright and license
 ---------------------

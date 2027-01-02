@@ -1,0 +1,47 @@
+---
+- name: Converge
+  hosts: all
+
+  pre_tasks:
+    - name: Wait for cloud-init to settle on freshly created boxes
+      ansible.builtin.shell: |
+        if ! command -v cloud-init >/dev/null 2>&1; then
+          exit 0
+        fi
+        timeout 300 cloud-init status --wait
+        rc=$?
+        if [ "$rc" -eq 124 ]; then
+          echo "cloud-init still running after 300s — refusing to converge into a half-booted box" >&2
+          exit 1
+        fi
+        exit 0
+      changed_when: false
+
+    - name: Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Display OS family and init system
+      ansible.builtin.debug:
+        msg: "{{ ansible_os_family }} / {{ ansible_service_mgr }}"
+
+    - name: Refresh apt package lists
+      # fresh cloud images ship months-old (or empty) apt lists — refresh
+      # before the role installs unzip, else trixie 404s the package.
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 86400
+      become: true
+      retries: 5
+      delay: 30
+      register: apt_refresh
+      until: apt_refresh is not failed
+      when: ansible_pkg_mgr == 'apt'
+
+    - name: Include molecule role overrides
+      ansible.builtin.include_vars: "vars/playbook_vars.yml"
+
+  tasks:
+    - name: Apply role under test
+      ansible.builtin.include_role:
+        name: "{{ role_under_test }}"
